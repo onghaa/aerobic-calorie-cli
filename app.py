@@ -63,6 +63,22 @@ def read_numeric_value(
         return value
 
 
+def read_target_calories() -> float:
+    # 목표값은 양수이면서 유한한 숫자일 때만 받습니다.
+    while True:
+        raw_value = input("목표 소모 칼로리(kcal)를 입력하세요: ")
+        try:
+            target = float(raw_value)
+        except ValueError:
+            print("목표값은 숫자로 입력해 주세요.")
+            continue
+
+        if not math.isfinite(target) or target <= 0:
+            print("목표값은 0보다 큰 유한한 숫자여야 합니다.")
+            continue
+        return target
+
+
 def predict_calories(
     model: Pipeline,
     feature_columns: list[str],
@@ -97,22 +113,23 @@ def main() -> None:
     while True:
         print("\n1. 소모 칼로리 예측")
         print("2. 두 운동 시간 비교")
+        print("3. 목표 칼로리에 도달하는 예상 시간 찾기")
         print("0. 종료")
         menu_choice = input("메뉴를 선택하세요: ").strip()
 
         if menu_choice == "0":
             print("프로그램을 종료합니다.")
             return
-        if menu_choice not in ("1", "2"):
-            print("1, 2 또는 0을 입력해 주세요.")
+        if menu_choice not in ("1", "2", "3"):
+            print("1, 2, 3 또는 0을 입력해 주세요.")
             continue
 
-        # 비교에서는 운동 시간을 제외한 공통 입력을 한 번만 받습니다.
+        # 시간 비교와 목표 시간 찾기에서는 공통 입력만 먼저 받습니다.
         values: dict[str, str | float] = {}
         for feature_name in feature_columns:
             if feature_name == "Gender":
                 values[feature_name] = choose_gender(gender_values)
-            elif feature_name == "Duration" and menu_choice == "2":
+            elif feature_name == "Duration" and menu_choice in ("2", "3"):
                 continue
             else:
                 values[feature_name] = read_numeric_value(
@@ -123,6 +140,35 @@ def main() -> None:
         if menu_choice == "1":
             prediction = predict_calories(model, feature_columns, values)
             print(f"예상 소모 칼로리: {prediction:.2f} kcal")
+            continue
+
+        if menu_choice == "3":
+            target = read_target_calories()
+            duration_range = numeric_ranges["Duration"]
+            first_minute = math.ceil(duration_range["min"])
+            last_minute = math.floor(duration_range["max"])
+            match: tuple[int, float] | None = None
+
+            # 저장된 시간 범위에서 짧은 정수 분부터 차례로 목표를 확인합니다.
+            for duration in range(first_minute, last_minute + 1):
+                candidate_values = {**values, "Duration": duration}
+                estimated_calories = predict_calories(
+                    model,
+                    feature_columns,
+                    candidate_values,
+                )
+                if estimated_calories >= target:
+                    match = (duration, estimated_calories)
+                    break
+
+            if match is None:
+                print("학습 시간 범위 내에서 목표에 도달하는 조건을 찾지 못했습니다")
+            else:
+                matched_duration, matched_calories = match
+                print(f"목표 칼로리: {target:.2f} kcal")
+                print(f"예상 운동 시간: {matched_duration}분")
+                print(f"예상 소모량: {matched_calories:.2f} kcal")
+            print("심박수와 체온을 같게 가정한 추정치이며, 운동 처방이 아닙니다")
             continue
 
         # 저장된 범위로 두 운동 시간을 각각 검증합니다.
