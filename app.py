@@ -3,6 +3,7 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
+from sklearn.pipeline import Pipeline
 
 
 UNITS = {
@@ -37,16 +38,16 @@ def choose_gender(gender_values: list[str]) -> str:
 def read_numeric_value(
     feature_name: str,
     numeric_range: dict[str, float],
+    prompt_label: str | None = None,
 ) -> float:
     minimum = numeric_range["min"]
     maximum = numeric_range["max"]
     unit = UNITS[feature_name]
+    label = prompt_label or f"{feature_name} ({unit})"
 
     # 올바른 값이 입력될 때까지 이 항목만 다시 묻습니다.
     while True:
-        raw_value = input(
-            f"{feature_name} ({unit}, {minimum:g}~{maximum:g}): "
-        )
+        raw_value = input(f"{label} ({minimum:g}~{maximum:g}): ")
         try:
             value = float(raw_value)
         except ValueError:
@@ -60,6 +61,19 @@ def read_numeric_value(
             print(f"{minimum:g}~{maximum:g} 범위 안의 숫자를 입력해 주세요.")
             continue
         return value
+
+
+def predict_calories(
+    model: Pipeline,
+    feature_columns: list[str],
+    values: dict[str, str | float],
+) -> float:
+    # 모델에 저장된 열 순서대로 한 행을 만들어 예측합니다.
+    input_data = pd.DataFrame(
+        [[values[name] for name in feature_columns]],
+        columns=feature_columns,
+    )
+    return float(model.predict(input_data)[0])
 
 
 def main() -> None:
@@ -82,33 +96,79 @@ def main() -> None:
 
     while True:
         print("\n1. 소모 칼로리 예측")
+        print("2. 두 운동 시간 비교")
         print("0. 종료")
         menu_choice = input("메뉴를 선택하세요: ").strip()
 
         if menu_choice == "0":
             print("프로그램을 종료합니다.")
             return
-        if menu_choice != "1":
-            print("1 또는 0을 입력해 주세요.")
+        if menu_choice not in ("1", "2"):
+            print("1, 2 또는 0을 입력해 주세요.")
             continue
 
-        # 저장된 입력 열 순서대로 값을 모아 한 행의 데이터프레임을 만듭니다.
+        # 비교에서는 운동 시간을 제외한 공통 입력을 한 번만 받습니다.
         values: dict[str, str | float] = {}
         for feature_name in feature_columns:
             if feature_name == "Gender":
                 values[feature_name] = choose_gender(gender_values)
+            elif feature_name == "Duration" and menu_choice == "2":
+                continue
             else:
                 values[feature_name] = read_numeric_value(
                     feature_name,
                     numeric_ranges[feature_name],
                 )
 
-        input_data = pd.DataFrame(
-            [[values[name] for name in feature_columns]],
-            columns=feature_columns,
+        if menu_choice == "1":
+            prediction = predict_calories(model, feature_columns, values)
+            print(f"예상 소모 칼로리: {prediction:.2f} kcal")
+            continue
+
+        # 저장된 범위로 두 운동 시간을 각각 검증합니다.
+        first_duration = read_numeric_value(
+            "Duration",
+            numeric_ranges["Duration"],
+            "첫 번째 운동 시간(분)",
         )
-        prediction = model.predict(input_data)[0]
-        print(f"예상 소모 칼로리: {prediction:.2f} kcal")
+        second_duration = read_numeric_value(
+            "Duration",
+            numeric_ranges["Duration"],
+            "두 번째 운동 시간(분)",
+        )
+        first_values = {**values, "Duration": first_duration}
+        second_values = {**values, "Duration": second_duration}
+        first_prediction = predict_calories(
+            model,
+            feature_columns,
+            first_values,
+        )
+        second_prediction = predict_calories(
+            model,
+            feature_columns,
+            second_values,
+        )
+
+        print(f"첫 번째 운동 시간: {first_duration:.2f}분")
+        print(f"첫 번째 예상 소모 칼로리: {first_prediction:.2f} kcal")
+        print(f"두 번째 운동 시간: {second_duration:.2f}분")
+        print(f"두 번째 예상 소모 칼로리: {second_prediction:.2f} kcal")
+
+        difference = second_prediction - first_prediction
+        difference_text = f"{abs(difference):.2f}"
+        if difference_text == "0.00":
+            print("예상 소모량 차이: 0.00 kcal")
+        elif difference > 0:
+            print(
+                "두 번째 예상 소모량이 첫 번째보다 "
+                f"{difference_text} kcal 많습니다."
+            )
+        else:
+            print(
+                "두 번째 예상 소모량이 첫 번째보다 "
+                f"{difference_text} kcal 적습니다."
+            )
+        print("심박수와 체온이 같다고 가정한 비교 결과입니다")
 
 
 if __name__ == "__main__":
