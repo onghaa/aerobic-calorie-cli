@@ -1,9 +1,11 @@
 from pathlib import Path
 
+import joblib
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GridSearchCV, KFold, cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
@@ -155,6 +157,44 @@ def main() -> None:
         "선형 회귀" if linear_mean_mae <= forest_mean_mae else "랜덤 포레스트"
     )
     print(f"평균 MAE가 더 작은 모델: {better_model}")
+
+    # 선택된 파이프라인을 학습용 전체 12,000행으로 학습합니다.
+    if better_model == "랜덤 포레스트":
+        model = forest_search.best_estimator_
+    else:
+        model = pipeline.fit(x_train, y_train)
+
+    # 최종 테스트 데이터는 선택이나 튜닝에 쓰지 않고, 여기서 한 번만 평가합니다.
+    predictions = model.predict(x_test)
+    test_r2 = r2_score(y_test, predictions)
+    test_mae = mean_absolute_error(y_test, predictions)
+    test_rmse = mean_squared_error(y_test, predictions) ** 0.5
+    print("\n최종 테스트 결과")
+    print(f"R²: {test_r2:.4f}")
+    print(f"MAE: {test_mae:.4f} kcal")
+    print(f"RMSE: {test_rmse:.4f} kcal")
+
+    # 저장할 메타데이터는 테스트 데이터가 아닌 학습 데이터에서만 계산합니다.
+    numeric_ranges = {
+        column: {
+            "min": float(x_train[column].min()),
+            "max": float(x_train[column].max()),
+        }
+        for column in NUMERIC_COLUMNS
+    }
+    gender_values = sorted(x_train["Gender"].dropna().unique().tolist())
+    model_data = {
+        "model": model,
+        "feature_columns": FEATURE_COLUMNS,
+        "numeric_ranges": numeric_ranges,
+        "gender_values": gender_values,
+    }
+
+    model_dir = Path(__file__).resolve().parent / "models"
+    model_dir.mkdir(parents=True, exist_ok=True)
+    model_path = model_dir / "calorie_model.joblib"
+    joblib.dump(model_data, model_path)
+    print(f"학습 파이프라인 저장 경로: {model_path}")
 
 
 if __name__ == "__main__":
