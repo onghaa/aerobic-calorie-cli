@@ -2,8 +2,9 @@ from pathlib import Path
 
 import pandas as pd
 from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
-from sklearn.model_selection import cross_validate, train_test_split
+from sklearn.model_selection import GridSearchCV, KFold, cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
@@ -98,21 +99,62 @@ def main() -> None:
         ]
     )
 
-    # 최종 테스트용 데이터는 사용하지 않고 학습용 데이터만 5겹 검증합니다.
-    scores = cross_validate(
+    # 두 모델이 같은 학습용 5개 분할로 평가되도록 검증기를 공유합니다.
+    cv = KFold(n_splits=5, shuffle=False)
+    linear_scores = cross_validate(
         pipeline,
         x_train,
         y_train,
-        cv=5,
+        cv=cv,
         scoring={
             "r2": "r2",
             "mae": "neg_mean_absolute_error",
         },
     )
-    mean_r2 = scores["test_r2"].mean()
-    mean_mae = -scores["test_mae"].mean()
-    print(f"학습용 5겹 교차검증 평균 R²: {mean_r2:.4f}")
-    print(f"학습용 5겹 교차검증 평균 MAE: {mean_mae:.4f} kcal")
+    linear_mean_r2 = linear_scores["test_r2"].mean()
+    linear_mean_mae = -linear_scores["test_mae"].mean()
+
+    forest_pipeline = Pipeline(
+        steps=[
+            ("preprocessor", preprocessor),
+            ("regressor", RandomForestRegressor(random_state=42)),
+        ]
+    )
+    forest_search = GridSearchCV(
+        estimator=forest_pipeline,
+        param_grid={
+            "regressor__max_depth": [8, 16],
+            "regressor__min_samples_leaf": [2, 5],
+        },
+        scoring={
+            "mae": "neg_mean_absolute_error",
+            "r2": "r2",
+        },
+        refit="mae",
+        cv=cv,
+    )
+    # MAE를 기준으로 최적 설정을 고르고, 그 설정의 두 지표를 가져옵니다.
+    forest_search.fit(x_train, y_train)
+    best_index = forest_search.best_index_
+    forest_mean_mae = -forest_search.best_score_
+    forest_mean_r2 = forest_search.cv_results_["mean_test_r2"][best_index]
+    best_depth = forest_search.best_params_["regressor__max_depth"]
+    best_leaf = forest_search.best_params_["regressor__min_samples_leaf"]
+
+    print(f"선형 회귀 평균 R²: {linear_mean_r2:.4f}")
+    print(f"선형 회귀 평균 MAE: {linear_mean_mae:.4f} kcal")
+    print(
+        "랜덤 포레스트 최적 설정: "
+        f"max_depth={best_depth}, min_samples_leaf={best_leaf}"
+    )
+    print(f"랜덤 포레스트 평균 R²: {forest_mean_r2:.4f}")
+    print(f"랜덤 포레스트 평균 MAE: {forest_mean_mae:.4f} kcal")
+
+    # MAE 동점이면 더 단순한 선형 회귀를 선택합니다.
+    better_model = (
+        "선형 회귀" if linear_mean_mae <= forest_mean_mae else "랜덤 포레스트"
+    )
+    print(f"평균 MAE가 더 작은 모델: {better_model}")
 
 
 if __name__ == "__main__":
