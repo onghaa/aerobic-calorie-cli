@@ -5,6 +5,7 @@ train.py가 저장한 모델(models/calorie_model.joblib)을 불러와 사용한
 
   1. 소모 칼로리 예측
   2. 두 운동 비교(시간·강도)
+  3. 목표 칼로리 운동 시간 찾기
 """
 
 import math
@@ -159,9 +160,90 @@ def feature_compare(bundle: dict, profile: dict) -> None:
     print(NOTICE)
 
 
+def read_target_calories() -> float:
+    while True:
+        raw_value = input("목표 소모 칼로리(kcal): ").strip()
+        try:
+            target = float(raw_value)
+        except ValueError:
+            print("  숫자로 입력해 주세요.")
+            continue
+        if not math.isfinite(target) or target <= 0:
+            print("  0보다 큰 숫자로 입력해 주세요.")
+            continue
+        return target
+
+
+def feature_target(bundle: dict, profile: dict) -> None:
+    """기능 3: 목표 소모 칼로리에 도달하려면 몇 분 운동해야 하는지 찾는다.
+
+    입력한 평균 심박수가 학습 데이터에서 관측된 운동 시간 안에서만 1분 단위로
+    탐색한다. 한 번의 운동으로 도달할 수 없으면 몇 회로 나누어야 하는지 안내한다.
+    """
+    print("\n[3. 목표 칼로리 운동 시간 찾기]")
+    target = read_target_calories()
+    heart_rate_limits = bundle["numeric_ranges"]["Heart_Rate"]
+    heart_rate = read_number(
+        "운동 중 평균 심박수(bpm)", heart_rate_limits["min"], heart_rate_limits["max"]
+    )
+
+    # 이 심박수가 학습 데이터에 있던 운동 시간(분)만 후보로 쓴다.
+    candidates = []
+    for minutes in sorted(bundle["input_limits"]["heart_rate_by_minute"]):
+        low, high = heart_rate_range(bundle, minutes)
+        if low <= heart_rate <= high:
+            candidates.append(minutes)
+    if not candidates:
+        print("  이 심박수는 학습 데이터에서 관측된 운동 시간이 없어 계산할 수 없습니다.")
+        return
+    first, last = candidates[0], candidates[-1]
+    predictions = {
+        minutes: predict_calories(
+            bundle, profile, {"Duration": minutes, "Heart_Rate": heart_rate}
+        )
+        for minutes in candidates
+    }
+
+    print("\n결과")
+    print(
+        f"  평균 심박수 {heart_rate:g}bpm은 학습 데이터에서 {first}~{last}분 운동에서 "
+        "관측되어, 이 범위에서 1분 단위로 계산했습니다."
+    )
+    reached = next((m for m in candidates if predictions[m] >= target), None)
+    if reached is not None and reached == first and first > 1:
+        # 더 짧은 시간에도 도달할 수 있지만, 그 시간대는 학습 데이터에 없어 계산하지 않는다.
+        print(
+            f"  목표 {target:g} kcal: 가장 짧은 {first}분 운동에서도 이미 약 "
+            f"{predictions[first]:.1f} kcal로 목표를 넘습니다."
+        )
+        print(
+            f"  이 심박수로 {first}분보다 짧게 운동한 기록은 학습 데이터에 없어 더 짧은 "
+            "시간은 계산하지 않았습니다. 짧게 운동할 계획이라면 더 낮은 심박수로 다시 계산해 보세요."
+        )
+    elif reached is not None:
+        print(
+            f"  목표 {target:g} kcal: 약 {reached}분 운동하면 도달합니다 "
+            f"(예상 {predictions[reached]:.1f} kcal)."
+        )
+    else:
+        longest = predictions[last]
+        print(
+            f"  목표 {target:g} kcal: 한 번의 운동으로는 최대 {last}분, "
+            f"약 {longest:.1f} kcal까지만 예측할 수 있어 도달하지 못합니다."
+        )
+        if longest > 0:
+            sessions = math.ceil(target / longest)
+            print(
+                f"  {last}분 운동을 {sessions}회로 나누어 하면 목표에 도달합니다 "
+                f"(예상 합계 {longest * sessions:.1f} kcal)."
+            )
+    print(NOTICE)
+
+
 FEATURES = {
     "1": ("소모 칼로리 예측", feature_predict),
     "2": ("두 운동 비교(시간·강도)", feature_compare),
+    "3": ("목표 칼로리 운동 시간 찾기", feature_target),
 }
 
 
