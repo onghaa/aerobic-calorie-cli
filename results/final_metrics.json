@@ -1,0 +1,21 @@
+{
+  "model": "다항 회귀",
+  "best_params": "degree=3",
+  "features": [
+    "Gender",
+    "Age",
+    "Height",
+    "Weight",
+    "Duration",
+    "Heart_Rate"
+  ],
+  "train_rows": 12000,
+  "test_rows": 3000,
+  "train_r2": 0.999978,
+  "test_r2": 0.999979,
+  "test_mae": 0.2534,
+  "test_rmse": 0.2924,
+  "test_within_10_percent": 0.995,
+  "accuracy_threshold_r2": 0.8,
+  "accuracy_passed": true
+}

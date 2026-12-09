@@ -1,0 +1,31 @@
+﻿model,params,cv_r2,cv_mae,train_r2
+선형 회귀,-,0.958869,9.5345,0.958904
+릿지 회귀,alpha=0.1,0.958869,9.5345,0.958904
+릿지 회귀,alpha=1.0,0.958869,9.5344,0.958904
+릿지 회귀,alpha=10.0,0.958868,9.5334,0.958903
+K-최근접 이웃,"n_neighbors=5, weights=uniform",0.994002,3.4567,0.995856
+K-최근접 이웃,"n_neighbors=5, weights=distance",0.994471,3.3057,1.0
+K-최근접 이웃,"n_neighbors=10, weights=uniform",0.994343,3.2399,0.995439
+K-최근접 이웃,"n_neighbors=10, weights=distance",0.994905,3.0635,1.0
+K-최근접 이웃,"n_neighbors=20, weights=uniform",0.993582,3.2844,0.994374
+K-최근접 이웃,"n_neighbors=20, weights=distance",0.994305,3.0884,1.0
+결정 트리,"max_depth=8, min_samples_leaf=1",0.984644,5.4149,0.989413
+결정 트리,"max_depth=8, min_samples_leaf=5",0.9846,5.4244,0.989317
+결정 트리,"max_depth=12, min_samples_leaf=1",0.992259,3.6099,0.999025
+결정 트리,"max_depth=12, min_samples_leaf=5",0.99142,3.8157,0.996824
+결정 트리,"max_depth=16, min_samples_leaf=1",0.992689,3.4062,0.999984
+결정 트리,"max_depth=16, min_samples_leaf=5",0.991523,3.7791,0.996929
+랜덤 포레스트,"max_depth=16, min_samples_leaf=1",0.997786,1.7913,0.999671
+랜덤 포레스트,"max_depth=16, min_samples_leaf=2",0.997599,1.8603,0.999382
+랜덤 포레스트,"max_depth=None, min_samples_leaf=1",0.997795,1.7897,0.999674
+랜덤 포레스트,"max_depth=None, min_samples_leaf=2",0.997604,1.8581,0.999383
+그래디언트 부스팅,"max_depth=3, n_estimators=100",0.996398,2.6663,0.996859
+그래디언트 부스팅,"max_depth=3, n_estimators=300",0.998551,1.7352,0.998854
+그래디언트 부스팅,"max_depth=5, n_estimators=100",0.998703,1.5552,0.999224
+그래디언트 부스팅,"max_depth=5, n_estimators=300",0.99934,1.1072,0.999709
+히스토그램 그래디언트 부스팅,max_iter=100,0.998878,1.3841,0.99936
+히스토그램 그래디언트 부스팅,max_iter=300,0.999324,1.0399,0.999741
+다항 회귀,degree=1,0.958869,9.5345,0.958904
+다항 회귀,degree=2,0.997438,2.3688,0.997463
+다항 회귀,degree=3,0.999978,0.2528,0.999978
+다항 회귀,degree=4,0.999978,0.2535,0.999979

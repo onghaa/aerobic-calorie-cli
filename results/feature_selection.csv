@@ -1,5 +1,5 @@
 ﻿model,features,cv_r2,cv_mae
-"랜덤 포레스트(max_depth=16, min_samples_leaf=2)",Body_Temp 포함(7개),0.9975,1.9206
-"랜덤 포레스트(max_depth=16, min_samples_leaf=2)",Body_Temp 제외(6개),0.9976,1.8539
+"랜덤 포레스트(max_depth=16, min_samples_leaf=2)",Body_Temp 포함(7개),0.9975,1.9252
+"랜덤 포레스트(max_depth=16, min_samples_leaf=2)",Body_Temp 제외(6개),0.9976,1.8603
 히스토그램 그래디언트 부스팅,Body_Temp 포함(7개),0.9989,1.3876
 히스토그램 그래디언트 부스팅,Body_Temp 제외(6개),0.9989,1.3841
