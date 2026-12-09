@@ -1,33 +1,79 @@
 import joblib
 import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GridSearchCV, KFold, cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-from calorie_data import MODEL_PATH, load_dataset
+from calorie_data import (
+    CANDIDATE_FEATURES,
+    FEATURE_COLUMNS,
+    MODEL_PATH,
+    NUMERIC_FEATURES,
+    RESULT_DIR,
+    TARGET_COLUMN,
+    load_dataset,
+)
 
 
-FEATURE_COLUMNS = [
-    "Gender",
-    "Age",
-    "Height",
-    "Weight",
-    "Duration",
-    "Heart_Rate",
-    "Body_Temp",
-]
-NUMERIC_COLUMNS = [
-    "Age",
-    "Height",
-    "Weight",
-    "Duration",
-    "Heart_Rate",
-    "Body_Temp",
-]
+def make_preprocessor(numeric_columns: list[str]) -> ColumnTransformer:
+    # 성별은 원-핫 인코딩하고, 숫자 열은 변환 없이 그대로 전달합니다.
+    return ColumnTransformer(
+        transformers=[
+            ("gender", OneHotEncoder(handle_unknown="ignore"), ["Gender"]),
+            ("numeric", "passthrough", numeric_columns),
+        ]
+    )
+
+
+def compare_body_temp(x_train: pd.DataFrame, y_train: pd.Series, cv: KFold) -> None:
+    """Body_Temp를 입력에 넣을 때와 뺄 때의 교차검증 성능을 비교합니다.
+
+    체온은 운동 시간과 상관이 0.90으로 매우 높고(eda.py), 일반 사용자가 운동 중
+    심부 체온을 알기 어렵습니다. 빼도 성능이 떨어지지 않으면 빼는 것이 낫습니다.
+    """
+    feature_sets = {
+        "Body_Temp 포함(7개)": CANDIDATE_FEATURES,
+        "Body_Temp 제외(6개)": FEATURE_COLUMNS,
+    }
+    models = {
+        "랜덤 포레스트(max_depth=16, min_samples_leaf=2)": RandomForestRegressor(
+            max_depth=16, min_samples_leaf=2, random_state=42
+        ),
+        "히스토그램 그래디언트 부스팅": HistGradientBoostingRegressor(random_state=42),
+    }
+    rows = []
+    print("\n[특성 선택 실험: Body_Temp 포함 vs 제외, 학습용 5겹 교차검증]")
+    for model_name, regressor in models.items():
+        for set_name, columns in feature_sets.items():
+            numeric = [column for column in columns if column != "Gender"]
+            pipeline = Pipeline(
+                steps=[
+                    ("preprocessor", make_preprocessor(numeric)),
+                    ("regressor", regressor),
+                ]
+            )
+            scores = cross_validate(
+                pipeline,
+                x_train[columns],
+                y_train,
+                cv=cv,
+                scoring={"r2": "r2", "mae": "neg_mean_absolute_error"},
+            )
+            r2 = scores["test_r2"].mean()
+            mae = -scores["test_mae"].mean()
+            rows.append(
+                {"model": model_name, "features": set_name, "cv_r2": r2, "cv_mae": mae}
+            )
+            print(f"{model_name} / {set_name}: R² {r2:.4f}, MAE {mae:.4f} kcal")
+
+    RESULT_DIR.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).round(4).to_csv(
+        RESULT_DIR / "feature_selection.csv", index=False, encoding="utf-8-sig"
+    )
 
 
 def main() -> None:
@@ -39,25 +85,27 @@ def main() -> None:
         return
     print(f"전체 행 수: {len(data)}")
 
-    # 예측에 지정된 열만 사용해 ID와 정답 값이 입력에 섞이지 않게 합니다.
-    features = data[FEATURE_COLUMNS]
-    target = data["Calories"]
-    x_train, x_test, y_train, y_test = train_test_split(
+    # 입력 후보 열만 사용해 ID와 정답 값이 입력에 섞이지 않게 합니다.
+    # 특성 선택 실험과 최종 모델이 같은 분할을 쓰도록 후보 열 전체로 먼저 나눕니다.
+    features = data[CANDIDATE_FEATURES]
+    target = data[TARGET_COLUMN]
+    x_train_all, x_test_all, y_train, y_test = train_test_split(
         features,
         target,
         test_size=0.2,
         random_state=42,
     )
-    print(f"학습용 행 수: {len(x_train)}")
-    print(f"최종 테스트용 행 수: {len(x_test)}")
+    print(f"학습용 행 수: {len(x_train_all)}")
+    print(f"최종 테스트용 행 수: {len(x_test_all)}")
 
-    # 성별은 원-핫 인코딩하고, 숫자 열은 변환 없이 그대로 전달합니다.
-    preprocessor = ColumnTransformer(
-        transformers=[
-            ("gender", OneHotEncoder(handle_unknown="ignore"), ["Gender"]),
-            ("numeric", "passthrough", NUMERIC_COLUMNS),
-        ]
-    )
+    # 모든 비교가 같은 학습용 5개 분할로 평가되도록 검증기를 공유합니다.
+    cv = KFold(n_splits=5, shuffle=True, random_state=42)
+    compare_body_temp(x_train_all, y_train, cv)
+
+    # 실험 결과에 따라 이후 단계는 Body_Temp를 뺀 6개 열만 사용합니다.
+    x_train = x_train_all[FEATURE_COLUMNS]
+    x_test = x_test_all[FEATURE_COLUMNS]
+    preprocessor = make_preprocessor(NUMERIC_FEATURES)
     pipeline = Pipeline(
         steps=[
             ("preprocessor", preprocessor),
@@ -65,8 +113,6 @@ def main() -> None:
         ]
     )
 
-    # 두 모델이 같은 학습용 5개 분할로 평가되도록 검증기를 공유합니다.
-    cv = KFold(n_splits=5, shuffle=False)
     linear_scores = cross_validate(
         pipeline,
         x_train,
@@ -144,7 +190,7 @@ def main() -> None:
             "min": float(x_train[column].min()),
             "max": float(x_train[column].max()),
         }
-        for column in NUMERIC_COLUMNS
+        for column in NUMERIC_FEATURES
     }
     gender_values = sorted(x_train["Gender"].dropna().unique().tolist())
     model_data = {

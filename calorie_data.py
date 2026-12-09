@@ -28,6 +28,17 @@ CANDIDATE_FEATURES = [
     "Heart_Rate",
     "Body_Temp",
 ]
+# 최종 모델 입력 열. Body_Temp를 뺀 근거는 train.py의 특성 선택 실험 결과
+# (results/feature_selection.csv)와 eda.py의 체온-운동 시간 분석 참고.
+FEATURE_COLUMNS = [
+    "Gender",
+    "Age",
+    "Height",
+    "Weight",
+    "Duration",
+    "Heart_Rate",
+]
+NUMERIC_FEATURES = [column for column in FEATURE_COLUMNS if column != "Gender"]
 
 
 def _read_with_clean_ids(path: Path) -> pd.DataFrame:
