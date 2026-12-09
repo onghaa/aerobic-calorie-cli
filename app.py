@@ -4,6 +4,7 @@ train.py가 저장한 모델(models/calorie_model.joblib)을 불러와 사용한
 신체 정보는 처음 한 번만 입력받고 모든 기능에서 다시 사용한다.
 
   1. 소모 칼로리 예측
+  2. 두 운동 비교(시간·강도)
 """
 
 import math
@@ -120,8 +121,47 @@ def feature_predict(bundle: dict, profile: dict) -> None:
     print(NOTICE)
 
 
+def feature_compare(bundle: dict, profile: dict) -> None:
+    """기능 2: 시간과 강도(심박수)가 다른 두 운동의 예상 소모량을 비교한다.
+
+    예) '천천히 30분 걷기(심박수 95)'와 '빠르게 20분 달리기(심박수 120)' 중 어느 쪽이
+    더 많이 소모하는지, 분당 효율은 몇 배인지 비교한다.
+    """
+    print("\n[2. 두 운동 비교]")
+    results = []
+    for name in ("A", "B"):
+        print(f"- 운동 {name}")
+        workout = read_workout(bundle)
+        calories = predict_calories(bundle, profile, workout)
+        results.append((name, workout, calories))
+
+    print("\n결과")
+    for name, workout, calories in results:
+        print(
+            f"  운동 {name}: {workout['Duration']}분, 평균 심박수 {workout['Heart_Rate']:g}bpm"
+            f" -> {calories:.1f} kcal (분당 {calories / workout['Duration']:.2f} kcal)"
+        )
+
+    (_, workout_a, calories_a), (_, workout_b, calories_b) = results
+    difference = calories_b - calories_a
+    if abs(difference) < 0.05:
+        print("  두 운동의 예상 소모량이 같습니다.")
+    else:
+        more, less = ("B", "A") if difference > 0 else ("A", "B")
+        print(f"  운동 {more}가 운동 {less}보다 {abs(difference):.1f} kcal 더 소모합니다.")
+
+    rate_a = calories_a / workout_a["Duration"]
+    rate_b = calories_b / workout_b["Duration"]
+    if rate_a > 0 and rate_b > 0:
+        faster, slower = ("B", "A") if rate_b >= rate_a else ("A", "B")
+        ratio = max(rate_a, rate_b) / min(rate_a, rate_b)
+        print(f"  분당 소모량은 운동 {faster}가 운동 {slower}의 {ratio:.2f}배입니다.")
+    print(NOTICE)
+
+
 FEATURES = {
     "1": ("소모 칼로리 예측", feature_predict),
+    "2": ("두 운동 비교(시간·강도)", feature_compare),
 }
 
 
