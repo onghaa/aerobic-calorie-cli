@@ -70,10 +70,10 @@ def read_profile(bundle: dict) -> dict:
         if low <= bmi <= high:
             break
         print(
-            f"  키 {height:g}cm, 체중 {weight:g}kg의 BMI는 {bmi:.1f}로, 학습 데이터의 "
-            f"{GENDER_NAMES[gender]} BMI 범위({low:.1f}~{high:.1f}) 밖이라 예측을 "
-            "신뢰할 수 없습니다. 키와 체중을 다시 입력해 주세요."
+            f"  키 {height:g}cm, 체중 {weight:g}kg의 BMI는 {bmi:.1f}로, "
+            f"학습 데이터의 {GENDER_NAMES[gender]} BMI 범위({low:.1f}~{high:.1f}) 밖입니다."
         )
+        print("  이 조합에서는 예측을 신뢰할 수 없어 키와 체중을 다시 입력받습니다.")
     return {"Gender": gender, "Age": age, "Height": height, "Weight": weight}
 
 
