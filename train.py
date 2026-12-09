@@ -265,6 +265,35 @@ def save_test_figure(y_test: pd.Series, predictions: np.ndarray, model_name: str
     print(f"그래프 저장: {path}")
 
 
+def compute_input_limits(x_train: pd.DataFrame) -> dict:
+    """앱이 학습 데이터에 없던 입력 조합을 거르도록 학습 데이터에서 범위를 계산합니다.
+
+    변수마다 범위를 따로 확인하면 '키 218cm + 체중 36kg'이나 '30분 동안 심박수 67bpm'처럼
+    실제 데이터에는 없는 조합도 통과합니다. 다항 회귀는 이런 조합에서 음수 칼로리 같은
+    비현실적인 값을 낼 수 있으므로, 성별별 키·체중·BMI 범위와 운동 시간별 심박수 범위를
+    함께 저장합니다.
+    """
+    bmi = x_train["Weight"] / (x_train["Height"] / 100) ** 2
+    by_gender = {}
+    for gender, group in x_train.assign(BMI=bmi).groupby("Gender"):
+        by_gender[gender] = {
+            column: [float(group[column].min()), float(group[column].max())]
+            for column in ("Height", "Weight", "BMI")
+        }
+
+    # 운동 시간(정수 분)별 심박수 범위. 표본 변동을 줄이려고 앞뒤 1분을 함께 본다.
+    minutes = x_train["Duration"].round().astype(int)
+    per_minute = x_train.groupby(minutes)["Heart_Rate"].agg(["min", "max"])
+    heart_rate_by_minute = {}
+    for minute in per_minute.index:
+        window = per_minute.loc[minute - 1 : minute + 1]
+        heart_rate_by_minute[int(minute)] = [
+            float(window["min"].min()),
+            float(window["max"].max()),
+        ]
+    return {"by_gender": by_gender, "heart_rate_by_minute": heart_rate_by_minute}
+
+
 def main() -> None:
     # 데이터 검증과 결합은 calorie_data.py의 공용 함수가 담당합니다.
     try:
@@ -351,6 +380,7 @@ def main() -> None:
             for column in NUMERIC_FEATURES
         },
         "gender_values": sorted(x_train["Gender"].unique().tolist()),
+        "input_limits": compute_input_limits(x_train),
         "metrics": metrics,
     }
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
