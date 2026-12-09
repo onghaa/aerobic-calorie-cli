@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import joblib
 import pandas as pd
 from sklearn.compose import ColumnTransformer
@@ -9,6 +7,8 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GridSearchCV, KFold, cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
+
+from calorie_data import MODEL_PATH, load_dataset
 
 
 FEATURE_COLUMNS = [
@@ -31,48 +31,12 @@ NUMERIC_COLUMNS = [
 
 
 def main() -> None:
-    # 데이터 파일은 현재 터미널 위치가 아닌 이 스크립트의 폴더를 기준으로 찾습니다.
-    data_dir = Path(__file__).resolve().parent / "data"
-    exercise_path = data_dir / "exercise.csv"
-    calories_path = data_dir / "calories.csv"
-
-    for path in (exercise_path, calories_path):
-        if not path.is_file():
-            print(f"파일을 찾을 수 없습니다. 다음 경로를 확인하세요: {path}")
-            return
-
-    # ID 형식을 통일하고 앞뒤 공백을 제거해 정확히 짝을 맞춥니다.
-    exercise = pd.read_csv(exercise_path, dtype={"User_ID": "string"})
-    calories = pd.read_csv(calories_path, dtype={"User_ID": "string"})
-    for name, frame in (
-        ("exercise.csv", exercise),
-        ("calories.csv", calories),
-    ):
-        if "User_ID" not in frame.columns:
-            raise ValueError(f"{name}에 필수 열 'User_ID'가 없습니다.")
-        frame["User_ID"] = frame["User_ID"].str.strip().replace("", pd.NA)
-        if frame["User_ID"].isna().any():
-            raise ValueError(f"{name}에 비어 있는 User_ID가 있습니다.")
-        if frame["User_ID"].duplicated().any():
-            raise ValueError(f"{name}에 중복된 User_ID가 있습니다.")
-
-    exercise_ids = set(exercise["User_ID"])
-    calories_ids = set(calories["User_ID"])
-    if exercise_ids != calories_ids:
-        raise ValueError(
-            "두 파일의 User_ID가 일치하지 않습니다 "
-            f"(exercise.csv에만 있는 ID: {len(exercise_ids - calories_ids)}개, "
-            f"calories.csv에만 있는 ID: {len(calories_ids - exercise_ids)}개)."
-        )
-
-    # 키가 양쪽에서 한 번씩만 나타나는지 확인하며 결합합니다.
-    data = pd.merge(
-        exercise,
-        calories,
-        on="User_ID",
-        how="inner",
-        validate="one_to_one",
-    )
+    # 데이터 검증과 결합은 calorie_data.py의 공용 함수가 담당합니다.
+    try:
+        data = load_dataset()
+    except FileNotFoundError as error:
+        print(error)
+        return
     print(f"전체 행 수: {len(data)}")
 
     # 예측에 지정된 열만 사용해 ID와 정답 값이 입력에 섞이지 않게 합니다.
@@ -190,11 +154,9 @@ def main() -> None:
         "gender_values": gender_values,
     }
 
-    model_dir = Path(__file__).resolve().parent / "models"
-    model_dir.mkdir(parents=True, exist_ok=True)
-    model_path = model_dir / "calorie_model.joblib"
-    joblib.dump(model_data, model_path)
-    print(f"학습 파이프라인 저장 경로: {model_path}")
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(model_data, MODEL_PATH)
+    print(f"학습 파이프라인 저장 경로: {MODEL_PATH}")
 
 
 if __name__ == "__main__":
