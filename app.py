@@ -4,7 +4,7 @@ train.py가 저장한 모델(models/calorie_model.joblib)을 불러와 사용한
 신체 정보는 처음 한 번만 입력받고 모든 기능에서 다시 사용한다.
 
   1. 소모 칼로리 예측
-  2. 두 운동 비교(시간·강도)
+  2. 두 운동 비교
   3. 목표 칼로리 운동 시간 찾기
 """
 
@@ -54,13 +54,13 @@ def choose_gender(gender_values: list[str]) -> str:
 
 
 def read_profile(bundle: dict) -> dict:
-    """성별·나이·키·체중을 입력받는다. 키와 체중은 학습 데이터에 있던 조합만 허용한다."""
+    """성별, 나이, 키, 체중을 입력받는다. 키와 체중은 학습 데이터에 있던 조합만 허용한다."""
     print("\n[신체 정보 입력]")
     gender = choose_gender(bundle["gender_values"])
     age_range = bundle["numeric_ranges"]["Age"]
     age = read_number("나이(세)", age_range["min"], age_range["max"])
 
-    # 키·체중 범위와 BMI 범위는 성별마다 학습 데이터에서 계산해 둔 값이다.
+    # 키와 체중 범위, BMI 범위는 성별마다 학습 데이터에서 계산해 둔 값이다.
     limits = bundle["input_limits"]["by_gender"][gender]
     while True:
         height = read_number("키(cm)", *limits["Height"])
@@ -140,7 +140,7 @@ def feature_compare(bundle: dict, profile: dict) -> None:
     for name, workout, calories in results:
         print(
             f"  운동 {name}: {workout['Duration']}분, 평균 심박수 {workout['Heart_Rate']:g}bpm"
-            f" -> {calories:.1f} kcal (분당 {calories / workout['Duration']:.2f} kcal)"
+            f", 예상 {calories:.1f} kcal (분당 {calories / workout['Duration']:.2f} kcal)"
         )
 
     (_, workout_a, calories_a), (_, workout_b, calories_b) = results
@@ -242,7 +242,7 @@ def feature_target(bundle: dict, profile: dict) -> None:
 
 FEATURES = {
     "1": ("소모 칼로리 예측", feature_predict),
-    "2": ("두 운동 비교(시간·강도)", feature_compare),
+    "2": ("두 운동 비교", feature_compare),
     "3": ("목표 칼로리 운동 시간 찾기", feature_target),
 }
 

@@ -53,7 +53,7 @@ SCORING = {
 
 
 def make_preprocessor(numeric_columns: list[str], scale: bool = False) -> ColumnTransformer:
-    # 성별은 0/1 한 열로 원-핫 인코딩한다. 거리·계수 기반 모델은 수치형 열을 표준화한다.
+    # 성별은 0/1 한 열로 원-핫 인코딩한다. 거리나 계수를 쓰는 모델은 수치형 열을 표준화한다.
     return ColumnTransformer(
         transformers=[
             ("gender", OneHotEncoder(drop="if_binary"), ["Gender"]),
@@ -115,7 +115,7 @@ def build_candidates() -> list[tuple[str, Pipeline, dict]]:
             make_pipeline(HistGradientBoostingRegressor(random_state=42), scale=False),
             {"regressor__max_iter": [100, 300]},
         ),
-        # 소모 칼로리 ≈ 운동 시간 x 분당 소모량(심박수·나이·체중) 구조이므로
+        # 소모 칼로리는 운동 시간에 분당 소모량(심박수, 나이, 체중에 따라 다름)을 곱한 구조이므로
         # 변수 간 곱(상호작용) 항을 만드는 다항 회귀를 후보로 넣고 차수를 탐색한다.
         ("다항 회귀", polynomial, {"poly__degree": [1, 2, 3, 4]}),
     ]
@@ -270,7 +270,7 @@ def compute_input_limits(x_train: pd.DataFrame) -> dict:
 
     변수마다 범위를 따로 확인하면 '키 218cm + 체중 36kg'이나 '30분 동안 심박수 67bpm'처럼
     실제 데이터에는 없는 조합도 통과합니다. 다항 회귀는 이런 조합에서 음수 칼로리 같은
-    비현실적인 값을 낼 수 있으므로, 성별별 키·체중·BMI 범위와 운동 시간별 심박수 범위를
+    비현실적인 값을 낼 수 있으므로, 성별별 키, 체중, BMI 범위와 운동 시간별 심박수 범위를
     함께 저장합니다.
     """
     bmi = x_train["Weight"] / (x_train["Height"] / 100) ** 2
@@ -339,13 +339,13 @@ def main() -> None:
     )
     passed = test_r2 >= ACCURACY_THRESHOLD
 
-    print("\n[3단계] 최종 테스트 결과 (3,000행, 학습·튜닝에 사용하지 않은 데이터)")
+    print("\n[3단계] 최종 테스트 결과 (3,000행, 학습과 튜닝에 사용하지 않은 데이터)")
     print(f"  학습 데이터 R²: {train_r2:.5f} / 테스트 데이터 R²: {test_r2:.5f}")
     print(f"  MAE: {test_mae:.4f} kcal, RMSE: {test_rmse:.4f} kcal")
     print(f"  실제값의 ±{RELATIVE_TOLERANCE:.0%} 안에 든 예측 비율: {within_tolerance:.1%}")
     print(
         f"  과제 기준(정확도 {ACCURACY_THRESHOLD:.0%} 이상, 회귀이므로 R²로 판단): "
-        f"R² {test_r2:.5f} -> {'충족' if passed else '미충족'}"
+        f"R² {test_r2:.5f}로 {'충족' if passed else '미충족'}"
     )
 
     metrics = {
